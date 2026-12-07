@@ -1,0 +1,5 @@
+# manage inventory @ ce4944a5d0db859e5ed2076feda741eae4e032dd
+/Users/lingion_k/sleepy-ios7/src/ui/SLSettingsViewControllers.h
+/Users/lingion_k/sleepy-ios7/src/ui/SLSettingsViewControllers.m
+app/src/main/java/com/lingion/sleepy/ui/nav/SleepyNavHost.kt
+app/src/main/java/com/lingion/sleepy/ui/screen/manage/ManagementPage.kt
