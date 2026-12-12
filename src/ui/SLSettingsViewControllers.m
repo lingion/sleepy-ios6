@@ -2820,7 +2820,7 @@ enum {
 - (void)bannerTapped {
     NSString *version = [SLUpdateNotifier shared].updateAvailable.version;
     if (version.length == 0) return;
-    NSString *urlStr = [NSString stringWithFormat:@"https://github.com/lingion/sleepy/releases/tag/v%@", version];
+    NSString *urlStr = [NSString stringWithFormat:@"https://github.com/lingion/sleepy-ios6/releases/tag/v%@", version];
     [[UIApplication sharedApplication] openURL:[NSURL URLWithString:urlStr]];
 }
 

@@ -241,13 +241,15 @@ static void testVersionUtilsAndUpdateInfo(void) {
 
     NSString *json =
         @"{\"tag_name\":\"v1.3.0\",\"body\":\"## 更新日志\\n- 修复了若干问题\",\"assets\":["
-        "{\"name\":\"Sleepy-iOS6-unsigned.ipa\",\"browser_download_url\":\"https://github.com/lingion/sleepy/releases/download/v1.3.0/Sleepy-iOS6-unsigned.ipa\"}"
+        "{\"name\":\"Sleepy-iOS6-unsigned.ipa\",\"browser_download_url\":\"https://github.com/lingion/sleepy-ios6/releases/download/v1.3.0/Sleepy-iOS6-unsigned.ipa\"}"
         "]}";
     SLUpdateInfo *info = [SLUpdateInfo parseReleaseJson:json currentVersion:@"1.2.0" assetCandidates:@[@"Sleepy-iOS6-unsigned.ipa"]];
     assert([info.version isEqualToString:@"1.3.0"]);
     assert(info.updateAvailable == YES);
-    assert([info.downloadUrl rangeOfString:@"gh.qdp.qzz.io"].location != NSNotFound);
-    assert([[SLUpdateInfo toDirectGithubUrl:info.downloadUrl] rangeOfString:@"github.com"].location != NSNotFound);
+    // 更新源锁定本仓 sleepy-ios6: 镜像与直连互转必须保留仓库段, 不得回落到 Android 仓
+    assert([info.downloadUrl isEqualToString:@"https://gh.qdp.qzz.io/lingion/sleepy-ios6/releases/download/v1.3.0/Sleepy-iOS6-unsigned.ipa"]);
+    assert([[SLUpdateInfo toDirectGithubUrl:info.downloadUrl] isEqualToString:@"https://github.com/lingion/sleepy-ios6/releases/download/v1.3.0/Sleepy-iOS6-unsigned.ipa"]);
+    assert([[SLUpdateInfo toMirrorDownloadUrl:[SLUpdateInfo toDirectGithubUrl:info.downloadUrl]] isEqualToString:info.downloadUrl]);
 
     SLUpdateInfo *noUpdate = [SLUpdateInfo parseReleaseJson:json currentVersion:@"9.9.9" assetCandidates:@[@"Sleepy-iOS6-unsigned.ipa"]];
     assert(noUpdate.updateAvailable == NO);

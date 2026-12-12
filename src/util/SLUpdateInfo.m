@@ -5,8 +5,8 @@ static NSString * const kForceFlag = @"SLEEPY_FORCE_UPDATE=true";
 // 镜像下载前缀 — 目录结构与 github.com 1:1, 直接字符串替换即可改写。
 static NSString * const kMirrorHost = @"https://gh.qdp.qzz.io";
 static NSString * const kGithubDownloadHost = @"https://github.com";
-static NSString * const kMirrorDownloadPrefix = @"https://gh.qdp.qzz.io/lingion/sleepy/releases/download/";
-static NSString * const kGithubDownloadPrefix = @"https://github.com/lingion/sleepy/releases/download/";
+static NSString * const kMirrorDownloadPrefix = @"https://gh.qdp.qzz.io/lingion/sleepy-ios6/releases/download/";
+static NSString * const kGithubDownloadPrefix = @"https://github.com/lingion/sleepy-ios6/releases/download/";
 
 @implementation SLUpdateInfo
 

@@ -3,9 +3,9 @@
 #import "SLVersionUtils.h"
 #import "SLLocalize.h"
 
-static NSString * const kGithubApi = @"https://api.github.com/repos/lingion/sleepy/releases/latest";
-static NSString * const kMirrorRelease = @"https://gh.qdp.qzz.io/lingion/sleepy/releases/latest";
-static NSString * const kMirrorPrefix = @"https://gh.qdp.qzz.io/lingion/sleepy/releases/download/";
+static NSString * const kGithubApi = @"https://api.github.com/repos/lingion/sleepy-ios6/releases/latest";
+static NSString * const kMirrorRelease = @"https://gh.qdp.qzz.io/lingion/sleepy-ios6/releases/latest";
+static NSString * const kMirrorPrefix = @"https://gh.qdp.qzz.io/lingion/sleepy-ios6/releases/download/";
 static NSString * const kIpaFilePrefix = @"sleepy-update-";
 
 #pragma mark - 下载任务(带进度, 支持取消/回退直连)
@@ -154,7 +154,7 @@ static NSMutableSet *sActiveDownloads = nil;
             return;
         }
         NSString *page = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] autorelease];
-        NSRegularExpression *tagRe = [NSRegularExpression regularExpressionWithPattern:@"/lingion/sleepy/releases/tag/(v[0-9A-Za-z.+_-]+)" options:0 error:NULL];
+        NSRegularExpression *tagRe = [NSRegularExpression regularExpressionWithPattern:@"/lingion/sleepy-ios6/releases/tag/(v[0-9A-Za-z.+_-]+)" options:0 error:NULL];
         NSTextCheckingResult *m = [tagRe firstMatchInString:page options:0 range:NSMakeRange(0, page.length)];
         if (!m) {
             if (cb) cb(nil, [NSError errorWithDomain:@"SLUpdateManager" code:-3 userInfo:@{NSLocalizedDescriptionKey: SLL(@"主站和镜像都没找到最新版本")}]);
