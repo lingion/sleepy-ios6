@@ -33,13 +33,11 @@
 ## 截图一览
 
 <p align="center">
-  <img src="docs/screenshots/03-grid.png" width="250">
-  <img src="docs/screenshots/01-course-edit.png" width="250">
-  <img src="docs/screenshots/02-empty-state.png" width="250">
+  <img src="docs/screenshots/02-empty-state.png" width="280">
 </p>
 
 <p align="center">
-  iOS 6.0+ · armv7 · 包名 <code>com.lingion.sleepy.ios6</code> · 实机截图（iPod touch，640×960）
+  iOS 6.0+ · armv7 · 包名 <code>com.lingion.sleepy.ios6</code> · 实机截图（iPod touch，640×960）：空课表引导，手动加课或前往课表管理
 </p>
 
 ---
