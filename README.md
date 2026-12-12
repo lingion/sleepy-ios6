@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/platform-iOS%206-000000?style=flat-square&logo=apple&logoColor=white" alt="iOS 6">
   <img src="https://img.shields.io/badge/lang-Objective--C-438EFF?style=flat-square" alt="Objective-C">
   <img src="https://img.shields.io/badge/UI-UIKit%20(iOS%206)-007AFF?style=flat-square" alt="UIKit">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/minOS-6.0-green?style=flat-square" alt="Min iOS">
   <img src="https://img.shields.io/badge/QQ群-1063407652-12B7F5?style=flat-square&logo=tencentqq&logoColor=white" alt="QQ 群">
 </p>
@@ -160,6 +161,12 @@ Bug 反馈和新需求请提交到 [Issues](https://github.com/lingion/sleepy-io
 - **[Android 主项目](https://github.com/lingion/sleepy)** — Kotlin + Jetpack Compose，本移植的对照基准
 - **[现代 iOS 版](https://github.com/lingion/sleepy-ios)** — SwiftUI + WidgetKit，iOS 15.6+，App Store / TestFlight 分发
 - **[PARITY-GAPS.md](PARITY-GAPS.md)** — 与 Android 版的逐页差距清单
+
+## 许可证
+
+[GPL-3.0](LICENSE)
+
+Sleepy iOS 6 与 Sleepy 家族其他实现一样以 GPL-3.0 发布，谁都能审计，谁都能 fork。
 
 ---
 
