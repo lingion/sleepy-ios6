@@ -1,0 +1,51 @@
+# Sleepy iOS 6 (轻课表 iOS 6)
+
+> Sleepy iOS 6 is a free, ad-free, offline-first native Objective-C port of the Sleepy timetable app (Android: github.com/lingion/sleepy) for iOS 6.0+ on armv7 devices such as iPhone 4 and iPod touch 4. It shares the Sleepy timetable format and core semantics with Android, but it is not a pixel-level copy. License: GPL-3.0.
+
+Release baseline: v1.0.1, published 2026-12-12 (UTC). Content checked: 2026-12-13. Bundle ID com.lingion.sleepy.ios6, version 1.0.1 (build 2), MinimumOSVersion 6.0. Facts below come from the v1.0.1 source and release notes; anything not listed here should be treated as unsupported.
+
+## Download and install
+
+- Releases: https://github.com/lingion/sleepy-ios6/releases/latest (assets: Sleepy-iOS6-unsigned.ipa and SHA256SUMS.txt).
+- The IPA only carries an ldid fake signature. Jailbroken devices: install AppSync Unified, then install with Filza or the command line. Non-jailbroken devices must re-sign the IPA themselves.
+- Not distributed through the App Store. The modern iOS app (iOS 15.6+, App Store / TestFlight) is a separate project: https://github.com/lingion/sleepy-ios
+
+## Supported features (v1.0.1)
+
+- Schedule grid (weekday x period course cards, pinch to zoom, conflicting courses laid out side by side) and a week summary view.
+- Today page: today's courses, progress status, tomorrow preview, tap a card for course details.
+- Table pill switcher, week picker and paging, return to current week, undo/redo, add and share.
+- Multiple timetables: create, switch, edit, delete; each timetable can bind its own period (bell) schedule. Period schedules support manual and automatic modes; courses can use custom times.
+- Manual course form: name, alias, teacher, room, notes, weekday and periods, week selection, color, custom time, conflict warning before saving.
+- Undo depth follows Android semantics: default 5, -1 unlimited, 0 disables and clears both stacks, positive values trim both stacks; persisted across launches.
+- Course reminders via iOS local notifications; sync the current timetable to the system calendar (EventKit).
+- Import and export: Sleepy native (#sleepy-v1, optional checksum), WakeUp share text, WakeUp JSON, ICS, CSV, plain text one course per line. Opening .txt/.json/.ics/.csv with Sleepy goes straight to the import preview; pasting text also works.
+- WebDAV full backup and restore (list, create, restore).
+- Light/dark theme, custom course color seed and base hue slider; holidays and make-up workdays affect week and course display.
+- Languages: Simplified Chinese and English.
+- In-app update check, download and changelog dialog. Since v1.0.1 it reads this repository's releases (lingion/sleepy-ios6); v1.0.0 builds still checked the Android repository.
+
+## Not supported
+
+- Home screen widgets, educational-administration (jw) system import (excluded by design).
+- Liquid Glass (replaced by opaque rounded cards), high refresh rate.
+- Traditional Chinese, Japanese and Spanish UI (Android has them).
+- Android v1.1.0 features such as encrypted web preview share links and per-widget appearance are not ported.
+
+## Privacy
+
+Timetables are stored locally in SQLite. Network is used only for WebDAV backup, holiday data and update checks. No third-party analytics SDK and no third-party libraries.
+
+## Tech
+
+Objective-C (manual reference counting, no ARC), UIKit with hand-laid frames (no Auto Layout), SQLite, EventKit, NSURLConnection. Build: ./scripts/build-ipa.sh; tests: ./scripts/run-tests.sh (12 test groups).
+
+## Links
+
+- [README](https://github.com/lingion/sleepy-ios6/blob/main/README.md)
+- [FAQ](https://github.com/lingion/sleepy-ios6/blob/main/FAQ.md)
+- [Parity gaps vs Android](https://github.com/lingion/sleepy-ios6/blob/main/PARITY-GAPS.md)
+- [Website](https://sleepy.is-my.app)
+- [Android project](https://github.com/lingion/sleepy)
+- [Issues](https://github.com/lingion/sleepy-ios6/issues)
+- QQ group: 1063407652
