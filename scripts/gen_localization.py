@@ -362,6 +362,13 @@ TRANSLATIONS = {
     "青瓷色": "Celadon",
     "颜色": "Color",
     "默认作息": "Default Time Table",
+    "课程「%@」没有写星期，已放到周一，请核对": "“%@” has no day and was placed on Monday. Please check it",
+    "课程「%@」没有写节次，已放到第 1 节，请核对": "“%@” has no period and was placed in period 1. Please check it",
+    "课程「%@」没有写星期和节次，已放到周一第 1 节，请核对": "“%@” has no day or period and was placed on Monday, period 1. Please check it",
+    "总周数「%@」无效，已改为 %ld": "Total weeks “%@” is not valid and was changed to %ld",
+    "每天节数「%@」无效，已改为 %ld": "Periods per day “%@” is not valid and was changed to %ld",
+    "课程「%@」的单次日期「%@」无法识别，会按周次重复，请核对": "The one-time date “%2$@” of “%1$@” was not recognized. It will repeat by its weeks. Please check it",
+    "开学日期「%@」无法识别，已使用本周一": "Start date “%@” was not recognized. The Monday of this week was used",
 }
 
 
