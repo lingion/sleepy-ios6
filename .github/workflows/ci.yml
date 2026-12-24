@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/run-tests.sh
+
+  build:
+    name: Unsigned armv7 IPA
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      SDK_VERSION: '14.5'
+      SDK_SHA256: 1c998a5ee7eb8c29e39f0d8c83add9cad1a954342ca0d86204d1b4fe08a921b9
+    steps:
+      - uses: actions/checkout@v7
+      # Xcode 自带的 SDK 已不含 armv7, 改用公开的旧版 SDK
+      - name: Fetch armv7 SDK
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.tar.xz" \
+            "https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS${SDK_VERSION}.sdk.tar.xz"
+          echo "$SDK_SHA256  $RUNNER_TEMP/sdk.tar.xz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/sdk"
+          tar -xf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP/sdk"
+          echo "IOS_SDK_PATH=$RUNNER_TEMP/sdk/iPhoneOS${SDK_VERSION}.sdk" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          EXTRA_LDFLAGS: -Wl,-ld_classic
+        run: |
+          xcodebuild -version
+          ./scripts/build-ipa.sh
+      - name: Verify binary
+        run: |
+          bin=build/Payload/Sleepy.app/Sleepy
+          test "$(lipo -archs "$bin")" = armv7
+          otool -l "$bin" | grep -A3 LC_VERSION_MIN_IPHONEOS | tee /dev/stderr | grep -qE '^ *version 6\.0$'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sleepy-ios6-unsigned-ipa
+          path: build/Sleepy-iOS6-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
