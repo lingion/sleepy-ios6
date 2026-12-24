@@ -78,6 +78,12 @@ typedef NS_ENUM(NSInteger, SLCourseWeekType) {
 
 - (NSString *)displayNameUseAlias:(BOOL)useAlias;
 - (BOOL)matchesWeek:(NSInteger)week;
+// selectedWeeks 的升序去重周号；类型不是 Selected 或没有列表时为空数组
+- (NSArray *)selectedWeekNumbers;
+// 连续周合并后的区间，元素为 @[起始周, 结束周]；没有周次列表时只有 startWeek 到 endWeek 一段
+- (NSArray *)weekRanges;
+// 显示用周次，如 1-16 或 3,5,7-9
+- (NSString *)weekRangeText;
 @end
 
 @interface SLCourseColor : NSObject

@@ -849,14 +849,20 @@ static void slCrc32InitTable(void) {
 }
 
 // Mirrors Android SleepyNativeFormat.weekSpecToToken.
-+ (NSString *)slv1WeekTokenForStart:(NSInteger)startWeek end:(NSInteger)endWeek type:(SLCourseWeekType)type {
-    NSString *range = [NSString stringWithFormat:@"%ld-%ld", (long)startWeek, (long)endWeek];
-    switch (type) {
-        case SLCourseWeekTypeOdd:      return [range stringByAppendingString:@"单"];
-        case SLCourseWeekTypeEven:     return [range stringByAppendingString:@"双"];
-        case SLCourseWeekTypeSelected: return [range stringByAppendingString:@"定"];
++ (NSString *)slv1WeekTokenForCourse:(SLCourse *)c {
+    NSString *range = [NSString stringWithFormat:@"%ld-%ld", (long)MAX(1, c.startWeek), (long)MAX(1, c.endWeek)];
+    switch (c.type) {
+        case SLCourseWeekTypeOdd:  return [range stringByAppendingString:@"单"];
+        case SLCourseWeekTypeEven: return [range stringByAppendingString:@"双"];
+        case SLCourseWeekTypeSelected: {
+            NSArray *weeks = [c selectedWeekNumbers];
+            if (weeks.count == 0) return [range stringByAppendingString:@"定"];
+            // 连续的列表也保留逗号，否则再导入时会变成没有列表的区间
+            NSString *list = [c weekRanges].count > 1 ? [c weekRangeText] : [weeks componentsJoinedByString:@","];
+            return [list stringByAppendingString:@"定"];
+        }
         case SLCourseWeekTypeAll:
-        default:                       return [NSString stringWithFormat:@"%ld-%ld", (long)startWeek, (long)endWeek];
+        default: return range;
     }
 }
 
@@ -1092,7 +1098,7 @@ static void slCrc32InitTable(void) {
             (long)MAX(1, MIN(7, c.day)),
             (long)MAX(1, c.startNode),
             (long)(MAX(1, c.startNode) + MAX(1, c.step) - 1),
-            [SLScheduleParser slv1WeekTokenForStart:MAX(1, c.startWeek) end:MAX(1, c.endWeek) type:c.type],
+            [SLScheduleParser slv1WeekTokenForCourse:c],
             [SLScheduleParser slv1Escape:c.teacher ?: @""],
             [SLScheduleParser slv1Escape:c.room ?: @""],
             [SLScheduleParser slv1ColorToToken:c.color ?: @""],
@@ -1100,9 +1106,10 @@ static void slCrc32InitTable(void) {
             timeField,
             [SLScheduleParser slv1Escape:token]];
         NSString *alias = [c.alias stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] ?: @"";
-        if (alias.length > 0) {
+        if (alias.length > 0 || c.fixedDate.length > 0) {
             [row appendFormat:@"|%@", [SLScheduleParser slv1Escape:alias]];
         }
+        if (c.fixedDate.length > 0) [row appendFormat:@"|%@", c.fixedDate];
         [lines addObject:row];
     }
     NSString *body = [lines componentsJoinedByString:@"\n"];
@@ -1169,7 +1176,7 @@ static void slCrc32InitTable(void) {
 + (NSString *)exportWakeUpJson:(SLTimeTable *)table courses:(NSArray *)courses {
     NSMutableArray *arr = [NSMutableArray arrayWithCapacity:courses.count];
     for (SLCourse *c in courses) {
-        [arr addObject:@{
+        NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary:@{
             @"courseName": c.courseName ?: @"",
             @"name": c.courseName ?: @"",
             @"teacher": c.teacher ?: @"",
@@ -1188,6 +1195,9 @@ static void slCrc32InitTable(void) {
             @"endTime": c.endTime ?: @"",
             @"alias": c.alias ?: @""
         }];
+        if (c.selectedWeeks.length > 0) d[@"selectedWeeks"] = c.selectedWeeks;
+        if (c.fixedDate.length > 0) d[@"fixedDate"] = c.fixedDate;
+        [arr addObject:d];
     }
     NSDictionary *root = @{
         @"name": table.name ?: @"Sleepy",
@@ -1221,6 +1231,8 @@ static void slCrc32InitTable(void) {
         d[@"startWeek"] = @(c.startWeek);
         d[@"endWeek"] = @(c.endWeek);
         d[@"type"] = @(c.type);
+        if (c.selectedWeeks.length > 0) d[@"selectedWeeks"] = c.selectedWeeks;
+        if (c.fixedDate.length > 0) d[@"fixedDate"] = c.fixedDate;
         d[@"color"] = c.color ?: @"#FF6750A4";
         if (c.ownTime && c.startTime.length > 0 && c.endTime.length > 0) {
             d[@"startTime"] = c.startTime;
@@ -1264,9 +1276,10 @@ static void slCrc32InitTable(void) {
         NSString *sCompact = [startClock stringByReplacingOccurrencesOfString:@":" withString:@""];
         NSString *eCompact = [endClock stringByReplacingOccurrencesOfString:@":" withString:@""];
 
-        for (NSInteger w = c.startWeek; w <= c.endWeek; w++) {
+        NSDate *fixed = [SLDateUtils parseDate:c.fixedDate];
+        for (NSInteger w = c.startWeek; w <= (fixed ? c.startWeek : c.endWeek); w++) {
             if (![c matchesWeek:w]) continue;
-            NSDate *d = [SLDateUtils dateForWeek:w dayOfWeek:c.day startDate:table.startDate];
+            NSDate *d = fixed ?: [SLDateUtils dateForWeek:w dayOfWeek:c.day startDate:table.startDate];
             if (!d) continue;
             NSString *ymd = [[SLDateUtils formatDate:d] stringByReplacingOccurrencesOfString:@"-" withString:@""];
             [ics appendFormat:
@@ -1289,10 +1302,14 @@ static void slCrc32InitTable(void) {
 + (NSString *)exportCSV:(SLTimeTable *)table courses:(NSArray *)courses {
     NSMutableString *csv = [NSMutableString stringWithString:SLL(@"课程名,教师,教室,星期,开始节次,持续节数,起始周,结束周,单双周,备注\n")];
     for (SLCourse *c in courses) {
-        [csv appendFormat:@"\"%@\",\"%@\",\"%@\",%ld,%ld,%ld,%ld,%ld,%ld,\"%@\"\n",
-         c.courseName, c.teacher ?: @"", c.room ?: @"",
-         (long)c.day, (long)c.startNode, (long)c.step,
-         (long)c.startWeek, (long)c.endWeek, (long)c.type, c.note ?: @""];
+        // CSV 没有周次列表列，不连续的周次每段写一行
+        SLCourseWeekType type = [c selectedWeekNumbers].count > 0 ? SLCourseWeekTypeAll : c.type;
+        for (NSArray *r in [c weekRanges]) {
+            [csv appendFormat:@"\"%@\",\"%@\",\"%@\",%ld,%ld,%ld,%@,%@,%ld,\"%@\"\n",
+             c.courseName, c.teacher ?: @"", c.room ?: @"",
+             (long)c.day, (long)c.startNode, (long)c.step,
+             r[0], r[1], (long)type, c.note ?: @""];
+        }
     }
     return csv;
 }
