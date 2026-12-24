@@ -866,7 +866,7 @@ static UIImage *SLChoiceRotated(UIImage *image, CGFloat radians) {
     NSInteger tag = sender.tag;
     if (tag == SLChoiceRowPaste) { [self togglePaste]; return; }
     if (tag == SLChoiceRowAI) {
-        NSString *prompt = SLL(@"把这张课表截图转成 sleepy-v1 纯文本：一行一课，列用竖线分隔。");
+        NSString *prompt = SLL(@"ai_prompt_text");
         [UIPasteboard generalPasteboard].string = prompt;
         UILabel *toast = [[[UILabel alloc] initWithFrame:CGRectMake(40, self.view.bounds.size.height - 90.0, self.view.bounds.size.width - 80.0, 40)] autorelease];
         toast.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];
