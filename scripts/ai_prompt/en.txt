@@ -1,4 +1,4 @@
-Task: convert the timetable I send next (a screenshot or file content) into sleepy-v1 plain text.
+Task: convert the timetable I send you into sleepy-v1 plain text. It can be in any form, such as an image, a PDF, a web page or HTML, Excel, CSV, an ICS calendar, JSON or pasted text.
 Put the complete result in a single code block, and write no explanation or greeting outside it. The first line inside the block must be #sleepy-v1, and every record goes on its own line.
 
 ========== 1. Line types ==========
@@ -55,6 +55,8 @@ The characters 单, 双 and 定 are fixed codes. Do not translate or replace the
 8. Notices about the whole timetable, such as make-up days or holidays, are not courses, and must not change any day or week. At the end, add a line #Note: the notice.
 9. Copy names, teachers and rooms exactly, without translating or shortening. Leave anything unreadable or missing empty. Do not invent anything.
 10. If the text itself contains a vertical bar |, put a backslash before it: \|. Replace line breaks inside text with a space.
+11. If the timetable is a file such as HTML, CSV, Excel or JSON, read only the course data and ignore styles, scripts and anything else on the page. For merged table cells, use the rows and columns they cover to find the periods and day.
+12. If the timetable is an ICS calendar, take the day and clock time from the start and end of each event. Times ending in Z are UTC, so convert them to local time at the school first. Work out the weeks from the repeat rule, excluded dates and actual class dates, and merge events of one course that differ only in date into one C line. If an event gives no periods, follow rules 5 and 6. If the file gives no start date, treat the week of the earliest class as week 1, write the Monday of that week in the T line, and add a line at the end: #Note: start date worked out from the earliest class, please check. This is the only case where you may work out a start date.
 
 ========== 4. Check before answering (do not print) ==========
 

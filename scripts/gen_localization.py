@@ -369,6 +369,9 @@ TRANSLATIONS = {
     "每天节数「%@」无效，已改为 %ld": "Periods per day “%@” is not valid and was changed to %ld",
     "课程「%@」的单次日期「%@」无法识别，会按周次重复，请核对": "The one-time date “%2$@” of “%1$@” was not recognized. It will repeat by its weeks. Please check it",
     "开学日期「%@」无法识别，已使用本周一": "Start date “%@” was not recognized. The Monday of this week was used",
+    "AI 转换课表": "AI Timetable Conversion",
+    "复制提示词，让 AI 把任意形式的课表转成 sleepy-v1 文本": "Copy a prompt and let AI turn a timetable in any form into sleepy-v1 text",
+    "Sleepy 原生格式，一行一课，竖线分列；也可让 AI 从任意形式的课表生成": "Sleepy native format, one course per line, pipe-separated; AI can generate it from a timetable in any form",
 }
 
 # 短键 -> scripts/ai_prompt/<lang>.txt。文件里是未转义的原文，写入时转义。

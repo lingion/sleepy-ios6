@@ -328,6 +328,9 @@ static void testAIPromptIsCompleteAndImportable(void) {
             assert([prompt rangeOfString:bad].location == NSNotFound);
         }
         assert([prompt rangeOfString:@"\\|"].location != NSNotFound);
+        for (NSString *form in @[@"PDF", @"HTML", @"Excel", @"CSV", @"ICS"]) {
+            assert([prompt rangeOfString:form].location != NSNotFound);
+        }
 
         NSRange last = [prompt rangeOfString:@"#sleepy-v1" options:NSBackwardsSearch];
         assert(last.location != NSNotFound);
