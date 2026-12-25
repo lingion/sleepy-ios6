@@ -47,9 +47,10 @@
             NSInteger sm = MAX(0, [SLTimeTableUtils parseMinutes:startClock]);
             NSInteger em = MAX(sm + 30, [SLTimeTableUtils parseMinutes:endClock]);
 
-            for (NSInteger w = c.startWeek; w <= c.endWeek; w++) {
+            NSDate *fixed = [SLDateUtils parseDate:c.fixedDate];
+            for (NSInteger w = c.startWeek; w <= (fixed ? c.startWeek : c.endWeek); w++) {
                 if (![c matchesWeek:w]) continue;
-                NSDate *day = [SLDateUtils dateForWeek:w dayOfWeek:c.day startDate:table.startDate];
+                NSDate *day = fixed ?: [SLDateUtils dateForWeek:w dayOfWeek:c.day startDate:table.startDate];
                 if (!day) continue;
                 NSDateComponents *dc = [[SLDateUtils gregorianCalendar] components:(NSYearCalendarUnit | NSMonthCalendarUnit | NSDayCalendarUnit) fromDate:day];
                 dc.hour = sm / 60; dc.minute = sm % 60; dc.second = 0;

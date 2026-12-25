@@ -166,6 +166,38 @@
     }
     return YES;
 }
+- (NSArray *)selectedWeekNumbers {
+    if (self.type != SLCourseWeekTypeSelected || self.selectedWeeks.length == 0) return @[];
+    NSMutableSet *weeks = [NSMutableSet set];
+    for (NSString *part in [self.selectedWeeks componentsSeparatedByString:@","]) {
+        if ([part integerValue] > 0) [weeks addObject:@([part integerValue])];
+    }
+    return [[weeks allObjects] sortedArrayUsingSelector:@selector(compare:)];
+}
+- (NSArray *)weekRanges {
+    NSArray *weeks = [self selectedWeekNumbers];
+    if (weeks.count == 0) return @[@[@(self.startWeek), @(self.endWeek)]];
+    NSMutableArray *ranges = [NSMutableArray array];
+    NSInteger start = [weeks[0] integerValue], prev = start;
+    for (NSUInteger i = 1; i <= weeks.count; i++) {
+        NSInteger w = i < weeks.count ? [weeks[i] integerValue] : -1;
+        if (w != prev + 1) {
+            [ranges addObject:@[@(start), @(prev)]];
+            start = w;
+        }
+        prev = w;
+    }
+    return ranges;
+}
+- (NSString *)weekRangeText {
+    BOOL listed = [self selectedWeekNumbers].count > 0;
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSArray *r in [self weekRanges]) {
+        if (listed && [r[0] isEqual:r[1]]) [parts addObject:[r[0] stringValue]];
+        else [parts addObject:[NSString stringWithFormat:@"%@-%@", r[0], r[1]]];
+    }
+    return [parts componentsJoinedByString:@","];
+}
 @end
 
 @implementation SLCourseColor

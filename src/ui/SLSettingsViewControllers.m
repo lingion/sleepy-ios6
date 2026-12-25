@@ -731,7 +731,7 @@ static UIImage *SLChoiceRotated(UIImage *image, CGFloat radians) {
     NSArray *tableRows = @[
         @[@"qr", SLL(@"教务直连"), @"", @(SLChoiceRowJw)],
         @[@"doc", SLL(@"粘贴课表文本"), @"", @(SLChoiceRowPaste)],
-        @[@"sparkle", SLL(@"AI 截图转换"), SLL(@"复制提示词，让 AI 把课表截图转成 sleepy-v1 文本"), @(SLChoiceRowAI)],
+        @[@"sparkle", SLL(@"AI 转换课表"), SLL(@"复制提示词，让 AI 把任意形式的课表转成 sleepy-v1 文本"), @(SLChoiceRowAI)],
         @[@"plus", SLL(@"新建空白课表"), @"", @(SLChoiceRowBlankTable)],
         @[@"upload", SLL(@"从文件导入"), @"", @(SLChoiceRowFile)]
     ];
@@ -739,7 +739,7 @@ static UIImage *SLChoiceRotated(UIImage *image, CGFloat radians) {
         @[@"copy", SLL(@"从现有课表"), @"", @(SLChoiceRowExisting)],
         @[@"qr", SLL(@"教务直连"), @"", @(SLChoiceRowJw)],
         @[@"doc", SLL(@"粘贴课表文本"), @"", @(SLChoiceRowPaste)],
-        @[@"sparkle", SLL(@"AI 截图转换"), SLL(@"复制提示词，让 AI 把课表截图转成 sleepy-v1 文本"), @(SLChoiceRowAI)],
+        @[@"sparkle", SLL(@"AI 转换课表"), SLL(@"复制提示词，让 AI 把任意形式的课表转成 sleepy-v1 文本"), @(SLChoiceRowAI)],
         @[@"plus", SLL(@"手动添加课程"), @"", @(SLChoiceRowManualCourse)],
         @[@"upload", SLL(@"从文件导入"), @"", @(SLChoiceRowFile)]
     ];
@@ -807,7 +807,7 @@ static UIImage *SLChoiceRotated(UIImage *image, CGFloat radians) {
 
     NSArray *names = @[SLL(@"纯文本"), SLL(@"WakeUp 分享文本"), SLL(@"WakeUp JSON"),
                        SLL(@"ICS 日历"), SLL(@"CSV 文件"), SLL(@"HTML 表格")];
-    NSArray *descs = @[SLL(@"Sleepy 原生格式，一行一课，竖线分列；也可让 AI 从课表截图生成"),
+    NSArray *descs = @[SLL(@"Sleepy 原生格式，一行一课，竖线分列；也可让 AI 从任意形式的课表生成"),
                        SLL(@"分享文本或分享口令"), SLL(@"导出文件 .json"),
                        SLL(@"可从学校教务处导出"), SLL(@"含表头的 .csv，逗号分隔"),
                        SLL(@"<table> 形式，识别表头后逐行解析")];
@@ -866,7 +866,7 @@ static UIImage *SLChoiceRotated(UIImage *image, CGFloat radians) {
     NSInteger tag = sender.tag;
     if (tag == SLChoiceRowPaste) { [self togglePaste]; return; }
     if (tag == SLChoiceRowAI) {
-        NSString *prompt = SLL(@"把这张课表截图转成 sleepy-v1 纯文本：一行一课，列用竖线分隔。");
+        NSString *prompt = SLL(@"ai_prompt_text");
         [UIPasteboard generalPasteboard].string = prompt;
         UILabel *toast = [[[UILabel alloc] initWithFrame:CGRectMake(40, self.view.bounds.size.height - 90.0, self.view.bounds.size.width - 80.0, 40)] autorelease];
         toast.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.75];

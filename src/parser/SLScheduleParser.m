@@ -95,16 +95,21 @@
     NSInteger maxNodeSeen = 0;
     BOOL sawNdPreset = NO;
     NSMutableArray *periodNodes = [NSMutableArray array];
-    NSMutableSet *periodSeenNodes = [NSMutableSet set];
     SLPeriodTable *period = nil;
     BOOL sawPdPreset = NO;
     NSString *checksumLine = nil;
     NSInteger declaredCount = -1;
+    BOOL sawTable = NO;
+    NSMutableArray *rowWarnings = [NSMutableArray array];
+    NSString *badNodesPerDay = nil;
+    res.startDate = [SLDateUtils formatDate:[SLDateUtils mondayOfDate:[NSDate date]]];
 
     for (NSString *rawLine in lines) {
-        NSString *line = [rawLine stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        // 只归一化逐行解析用的副本，校验和仍按 text 原文计算
+        NSString *line = [[self slv1NormalizeFullWidth:rawLine] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (line.length == 0) continue;
         if ([line hasPrefix:@"#"] || [line hasPrefix:@"\uff03"]) continue; // magic line itself
+        if ([self slv1IsCodeFence:line]) continue;
         if ([line hasPrefix:@"z|"] || [line isEqualToString:@"z"]) {
             if ([line hasPrefix:@"z|"] && checksumLine == nil) checksumLine = line;
             continue; // §8 checksum footer
@@ -130,18 +135,8 @@
             }
             if (line.length >= 2 && [line characterAtIndex:1] == 'n' &&
                 line.length > 2 && [digits characterIsMember:[line characterAtIndex:2]]) {
-                NSArray *rest = [self slv1SplitFields:[line substringFromIndex:2]];
-                if (rest.count >= 3) {
-                    NSString *nodeKey = rest[0];
-                    if (period && ![periodSeenNodes containsObject:nodeKey]) {
-                        SLNodeTime *nt = [[[SLNodeTime alloc] init] autorelease];
-                        nt.node = [rest[0] integerValue];
-                        nt.start = [self slv1Unescape:rest[1]];
-                        nt.end = [self slv1Unescape:rest[2]];
-                        [periodNodes addObject:nt];
-                        [periodSeenNodes addObject:nodeKey];
-                    }
-                } else {
+                SLNodeTime *nt = [self slv1NodeFromRow:[line substringFromIndex:2]];
+                if (!nt || ![self slv1AddNode:nt toNodes:periodNodes]) {
                     [dropped addObject:(line.length > 40 ? [line substringToIndex:40] : line)];
                 }
                 continue;
@@ -169,39 +164,49 @@
 
         if (c0 == 'N' && line.length > 1 && [digits characterIsMember:[line characterAtIndex:1]]) {
             // N<node>|<start>|<end>
-            NSArray *rest = [self slv1SplitFields:[line substringFromIndex:1]];
-            if (rest.count >= 3) {
-                SLNodeTime *nt = [[[SLNodeTime alloc] init] autorelease];
-                nt.node = [rest[0] integerValue];
-                nt.start = [self slv1Unescape:rest[1]];
-                nt.end = [self slv1Unescape:rest[2]];
-                [nodes addObject:nt];
-            } else {
+            SLNodeTime *nt = [self slv1NodeFromRow:[line substringFromIndex:1]];
+            if (!nt || ![self slv1AddNode:nt toNodes:nodes]) {
                 [dropped addObject:(line.length > 40 ? [line substringToIndex:40] : line)];
             }
             continue;
         }
 
         if (c0 == 'T') {
-            // T<name>|<startDate>|<maxWeek>|<nodesPerDay>|n=<count>
-            NSString *body = [line substringFromIndex:1];
-            if ([body hasPrefix:@"|"]) body = [body substringFromIndex:1];
-            NSArray *rest = [self slv1SplitFields:body];
-            if (rest.count >= 4) {
-                NSString *name = [self slv1Unescape:rest[0]];
-                res.tableName = name.length > 0 ? name : SLL(@"\u5bfc\u5165\u7684\u8bfe\u8868");
-                res.startDate = [SLDateUtils normalizeStartDate:rest[1]];
-                res.maxWeek = MAX(1, [rest[2] integerValue]);
-                NSInteger npd = [rest[3] integerValue];
-                if (npd > 0) res.nodesPerDay = npd;
-                if (rest.count > 4) {
-                    NSString *countToken = rest[4];
-                    if ([countToken hasPrefix:@"n="]) {
-                        declaredCount = [[countToken substringFromIndex:2] integerValue];
-                    }
-                }
-            } else {
+            // T<name>|<startDate>|<maxWeek>|<nodesPerDay>|n=<count>，后面的空列可以省略
+            if (sawTable) {
                 [dropped addObject:(line.length > 40 ? [line substringToIndex:40] : line)];
+                continue;
+            }
+            sawTable = YES;
+            NSMutableArray *rest = [NSMutableArray array];
+            for (NSString *f in [self slv1SplitFields:[line substringFromIndex:1]]) {
+                [rest addObject:[f stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]];
+            }
+            // 旧写法 T|表名|日期 多一个竖线；T|日期 则是表名留空，靠第二段是不是日期区分
+            if (rest.count > 1 && [rest[0] length] == 0 && [rest[1] length] > 0 && ![SLDateUtils parseDate:rest[1]]) {
+                [rest removeObjectAtIndex:0];
+            }
+            NSString *name = [self slv1Unescape:rest[0]];
+            if (name.length > 0) res.tableName = name;
+            if (rest.count > 1 && [rest[1] length] > 0) {
+                if ([SLDateUtils parseDate:rest[1]]) {
+                    res.startDate = [SLDateUtils normalizeStartDate:rest[1]];
+                } else {
+                    [rowWarnings addObject:[NSString stringWithFormat:SLL(@"开学日期「%@」无法识别，已使用本周一"), rest[1]]];
+                }
+            }
+            if (rest.count > 2 && [rest[2] length] > 0) {
+                BOOL ok = YES;
+                res.maxWeek = [self slv1LimitedValue:rest[2] max:60 fallback:res.maxWeek valid:&ok];
+                if (!ok) [rowWarnings addObject:[NSString stringWithFormat:SLL(@"总周数「%@」无效，已改为 %ld"), rest[2], (long)res.maxWeek]];
+            }
+            if (rest.count > 3 && [rest[3] length] > 0) {
+                BOOL ok = YES;
+                res.nodesPerDay = [self slv1LimitedValue:rest[3] max:30 fallback:res.nodesPerDay valid:&ok];
+                if (!ok) badNodesPerDay = rest[3];
+            }
+            for (NSUInteger i = 4; i < rest.count; i++) {
+                if ([rest[i] hasPrefix:@"n="]) declaredCount = [[rest[i] substringFromIndex:2] integerValue];
             }
             continue;
         }
@@ -221,9 +226,12 @@
             // Legacy iOS order (after the C tag):
             //   0 name, 1 teacher, 2 room, 3 day, 4 start-end, 5 weekToken,
             //   6 color, 7 note, 8 groupToken, 9 alias
-            // Canonical always starts with a numeric day; legacy starts with a name.
-            BOOL secondFieldIsNumeric = ([[rest[1] stringByTrimmingCharactersInSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]] length] == [rest[1] length]);
-            BOOL legacyTenColumns = (rest.count == 10 && !secondFieldIsNumeric);
+            // 第 2 列不是星期、且第 4 和第 5 列确实是星期和节次时才按旧列序读，
+            // 否则星期写错的规范行会被当成旧列序。
+            BOOL blankDay = [self slv1IsBlank:rest[1]];
+            BOOL canonicalSlot = blankDay && ([self slv1IsBlank:rest[2]] || [self slv1ParseNodeSpan:rest[2]].length > 0);
+            BOOL legacyTenColumns = rest.count == 10 && [self slv1ParseDay:rest[1]] == 0 && !canonicalSlot &&
+                [self slv1ParseDay:rest[3]] > 0 && [self slv1ParseNodeSpan:rest[4]].length > 0;
             NSArray *courseFields = legacyTenColumns
                 ? @[rest[0], rest[3], rest[4], rest[5], rest[1], rest[2], rest[7], rest[8], @"", rest[8]]
                 : @[rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[6], rest[7], rest[8], (rest.count > 9 ? rest[9] : @"")];
@@ -232,20 +240,36 @@
                 SLCourse *c = [[[SLCourse alloc] init] autorelease];
                 c.tableId = tableId;
                 c.courseName = [self slv1Unescape:courseFields[0]];
-                c.day = MAX(1, MIN(7, [courseFields[1] integerValue]));
-
-                NSArray *nodeParts = [courseFields[2] componentsSeparatedByString:@"-"];
-                c.startNode = MAX(1, [nodeParts[0] integerValue]);
-                NSInteger endNode = nodeParts.count > 1 ? [nodeParts[1] integerValue] : c.startNode;
-                c.step = MAX(1, endNode - c.startNode + 1);
+                BOOL noDay = [self slv1IsBlank:courseFields[1]];
+                BOOL noNode = [self slv1IsBlank:courseFields[2]];
+                NSInteger day = noDay ? 1 : [self slv1ParseDay:courseFields[1]];
+                NSRange span = noNode ? NSMakeRange(1, 1) : [self slv1ParseNodeSpan:courseFields[2]];
+                if ([self slv1IsBlank:c.courseName] || day == 0 || span.length == 0 ||
+                    ![self slv1ApplyWeekToken:courseFields[3] toCourse:c]) {
+                    [dropped addObject:(line.length > 40 ? [line substringToIndex:40] : line)];
+                    continue;
+                }
+                NSString *dateText = rest.count >= 12 ? [rest[11] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] : @"";
+                if (dateText.length > 0) {
+                    NSDate *date = [self slv1ParseFixedDate:dateText];
+                    if (date) {
+                        // 周视图按 day 摆放，单次课的星期必须与日期一致
+                        c.fixedDate = dateText;
+                        day = [SLDateUtils dayOfWeekForDate:date];
+                        noDay = NO;
+                    } else {
+                        [rowWarnings addObject:[NSString stringWithFormat:SLL(@"课程「%@」的单次日期「%@」无法识别，会按周次重复，请核对"), c.courseName, dateText]];
+                    }
+                }
+                NSString *missing = nil;
+                if (noDay && noNode) missing = SLL(@"课程「%@」没有写星期和节次，已放到周一第 1 节，请核对");
+                else if (noDay) missing = SLL(@"课程「%@」没有写星期，已放到周一，请核对");
+                else if (noNode) missing = SLL(@"课程「%@」没有写节次，已放到第 1 节，请核对");
+                if (missing) [rowWarnings addObject:[NSString stringWithFormat:missing, c.courseName]];
+                c.day = day;
+                c.startNode = (NSInteger)span.location;
+                c.step = (NSInteger)span.length;
                 maxNodeSeen = MAX(maxNodeSeen, c.startNode + c.step - 1);
-
-                NSInteger wStart = 1, wEnd = 1;
-                SLCourseWeekType wType = SLCourseWeekTypeAll;
-                [self slv1ParseWeekToken:courseFields[3] start:&wStart end:&wEnd type:&wType];
-                c.startWeek = MAX(1, wStart);
-                c.endWeek = MAX(c.startWeek, wEnd);
-                c.type = wType;
 
                 c.teacher = [self slv1Unescape:courseFields[4]];
                 c.room = [self slv1Unescape:courseFields[5]];
@@ -275,25 +299,21 @@
         [dropped addObject:(line.length > 40 ? [line substringToIndex:40] : line)];
     }
 
+    if (sawNdPreset) [self slv1FillPresetNodes:nodes];
     if (nodes.count > 0) {
         res.timeJson = [SLTimeTableUtils serializeNodes:nodes];
         res.nodesPerDay = MAX(res.nodesPerDay, (NSInteger)nodes.count);
-    } else if (sawNdPreset) {
-        res.timeJson = [SLTimeTableUtils defaultTimeJson];
-        res.nodesPerDay = MAX(res.nodesPerDay, 12);
     }
     res.nodesPerDay = MAX(res.nodesPerDay, maxNodeSeen);
+    if (badNodesPerDay) {
+        [rowWarnings addObject:[NSString stringWithFormat:SLL(@"每天节数「%@」无效，已改为 %ld"), badNodesPerDay, (long)res.nodesPerDay]];
+    }
 
     if (period) {
-        NSArray *ptNodes = nil;
+        if (sawPdPreset) [self slv1FillPresetNodes:periodNodes];
         if (periodNodes.count > 0) {
-            ptNodes = periodNodes;
-        } else if (sawPdPreset) {
-            ptNodes = [SLTimeTableUtils parseNodes:[SLTimeTableUtils defaultTimeJson]];
-        }
-        if (ptNodes.count > 0) {
-            period.timeJson = [SLTimeTableUtils serializeNodes:ptNodes];
-            period.nodesPerDay = MAX(period.nodesPerDay, (NSInteger)ptNodes.count);
+            period.timeJson = [SLTimeTableUtils serializeNodes:periodNodes];
+            period.nodesPerDay = MAX(period.nodesPerDay, (NSInteger)periodNodes.count);
         } else {
             period.timeJson = [SLTimeTableUtils defaultTimeJson];
             period.nodesPerDay = MAX(period.nodesPerDay, 12);
@@ -311,6 +331,8 @@
     if (dropped.count > 0) {
         [warnings addObject:[NSString stringWithFormat:SLL(@"有 %lu 行无法识别，已跳过"), (unsigned long)dropped.count]];
     }
+
+    [warnings addObjectsFromArray:rowWarnings];
 
     res.courses = courses;
     res.droppedLines = dropped;
@@ -437,7 +459,7 @@ static void slCrc32InitTable(void) {
     NSArray *halfWidth = [self slv1SplitRawFields:s separator:'|'];
     if (halfWidth.count >= 10) return halfWidth;
     NSArray *fullWidth = [self slv1SplitRawFields:s separator:0xFF5C];
-    if (fullWidth.count == 10 || fullWidth.count == 11) return fullWidth;
+    if (fullWidth.count >= 10 && fullWidth.count <= 12) return fullWidth;
     return halfWidth;
 }
 
@@ -492,40 +514,176 @@ static void slCrc32InitTable(void) {
     return out;
 }
 
-// Mirrors Android's SleepyNativeFormat.parseWeekSpec + weekSpecToToken: bare
-// number (no range, no suffix) = "only this week" (type 3); range with no
-// suffix = every week (type 0); \u5355/\u5947 suffix = odd (1); \u53cc/\u5076 suffix = even (2);
-// \u5b9a/\u6563 suffix = selected (3).
-+ (void)slv1ParseWeekToken:(NSString *)token start:(NSInteger *)outStart end:(NSInteger *)outEnd type:(SLCourseWeekType *)outType {
+// 全角字母数字、全角空格和各种横线转半角，与安卓 normalizeFullWidth 一致，另加短破折号 U+2013
++ (NSString *)slv1NormalizeFullWidth:(NSString *)s {
+    NSMutableString *out = [NSMutableString stringWithCapacity:s.length];
+    for (NSUInteger i = 0; i < s.length; i++) {
+        unichar c = [s characterAtIndex:i];
+        if ((c >= 0xFF10 && c <= 0xFF19) || (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A)) c -= 0xFEE0;
+        else if (c == 0xFF0D || c == 0xFE63 || (c >= 0x2013 && c <= 0x2015)) c = '-';
+        else if (c == 0xFF5E || c == 0x301C) c = '~';
+        else if (c == 0x3000) c = ' ';
+        [out appendFormat:@"%C", c];
+    }
+    return out;
+}
+
++ (BOOL)slv1IsBlank:(NSString *)s {
+    return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0;
+}
+
+// 3、周三、星期三、礼拜三、三 -> 3；无法识别或不在 1 到 7 时返回 0
++ (NSInteger)slv1ParseDay:(NSString *)token {
     NSString *t = [token stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    for (NSString *prefix in @[@"礼拜", @"星期", @"周"]) {
+        if ([t hasPrefix:prefix]) { t = [t substringFromIndex:prefix.length]; break; }
+    }
+    if (t.length != 1) return 0;
+    if ([t isEqualToString:@"天"]) return 7;
+    for (NSString *names in @[@"1234567", @"一二三四五六日"]) {
+        NSRange r = [names rangeOfString:t];
+        if (r.location != NSNotFound) return (NSInteger)r.location + 1;
+    }
+    return 0;
+}
+
+// "3-4" -> location 3, length 2；写反的区间调换。无法识别或不在 1 到 30 时 length 为 0
++ (NSRange)slv1ParseNodeSpan:(NSString *)token {
+    NSString *t = [token stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if ([t rangeOfString:@"^[0-9]+(\\s*-\\s*[0-9]+)?$" options:NSRegularExpressionSearch].location == NSNotFound) return NSMakeRange(0, 0);
+    NSArray *ends = [t componentsSeparatedByString:@"-"];
+    NSInteger a = [ends[0] integerValue], b = [[ends lastObject] integerValue];
+    NSInteger lo = MIN(a, b), hi = MAX(a, b);
+    if (lo < 1 || hi > 30) return NSMakeRange(0, 0);
+    return NSMakeRange((NSUInteger)lo, (NSUInteger)(hi - lo + 1));
+}
+
+// 只接受有效的 YYYY-MM-DD
++ (NSDate *)slv1ParseFixedDate:(NSString *)text {
+    if ([text rangeOfString:@"^[0-9]{4}-[0-9]{2}-[0-9]{2}$" options:NSRegularExpressionSearch].location == NSNotFound) return nil;
+    return [SLDateUtils parseDate:text];
+}
+
+// 非负整数限制在 1 到 max；不是整数时用 fallback。值被改动时 valid 置为 NO
++ (NSInteger)slv1LimitedValue:(NSString *)text max:(NSInteger)max fallback:(NSInteger)fallback valid:(BOOL *)valid {
+    if ([text rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location == NSNotFound) {
+        *valid = NO;
+        return fallback;
+    }
+    NSInteger value = [text integerValue];
+    NSInteger limited = MAX(1, MIN(max, value));
+    *valid = limited == value;
+    return limited;
+}
+
+// 解析 <节号>|<开始>|<结束>；节号或时间无效、结束不晚于开始时返回 nil
++ (SLNodeTime *)slv1NodeFromRow:(NSString *)row {
+    NSArray *cols = [self slv1SplitFields:row];
+    if (cols.count < 3) return nil;
+    NSRange node = [self slv1ParseNodeSpan:cols[0]];
+    NSInteger minutes[2];
+    for (NSUInteger i = 0; i < 2; i++) {
+        NSString *clock = [[cols[i + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]
+                           stringByReplacingOccurrencesOfString:@"：" withString:@":"];
+        BOOL shaped = [clock rangeOfString:@"^[0-9]{1,2}:[0-9]{2}$" options:NSRegularExpressionSearch].location != NSNotFound;
+        minutes[i] = shaped ? [SLTimeTableUtils parseMinutes:clock] : -1;
+    }
+    if (node.length != 1 || minutes[0] < 0 || minutes[1] <= minutes[0]) return nil;
+    SLNodeTime *nt = [[[SLNodeTime alloc] init] autorelease];
+    nt.node = (NSInteger)node.location;
+    nt.start = [SLTimeTableUtils formatMinutes:minutes[0]];
+    nt.end = [SLTimeTableUtils formatMinutes:minutes[1]];
+    return nt;
+}
+
+// 同一节号首行生效，重复时返回 NO
++ (BOOL)slv1AddNode:(SLNodeTime *)node toNodes:(NSMutableArray *)nodes {
+    for (SLNodeTime *existing in nodes) if (existing.node == node.node) return NO;
+    [nodes addObject:node];
+    return YES;
+}
+
+// 用 Nd/Pd 的固定作息补上没有单独写出的节次
++ (void)slv1FillPresetNodes:(NSMutableArray *)nodes {
+    for (SLNodeTime *nt in [SLTimeTableUtils parseNodes:[SLTimeTableUtils defaultTimeJson]]) {
+        [self slv1AddNode:nt toNodes:nodes];
+    }
+    [nodes sortUsingComparator:^NSComparisonResult(SLNodeTime *a, SLNodeTime *b) {
+        return [@(a.node) compare:@(b.node)];
+    }];
+}
+
+// 只含三个或更多反引号、后面最多跟一个语言名的行
++ (BOOL)slv1IsCodeFence:(NSString *)line {
+    return [line rangeOfString:@"^`{3,}\\s*[A-Za-z0-9_+#.-]*$" options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+// "3,5,7-9" -> "3,5,7,8,9"；升序去重，周号限制在 1 到 300。写法不对或没有有效周时返回 nil。
++ (NSString *)slv1ExpandWeekList:(NSString *)list {
+    NSString *t = [list stringByReplacingOccurrencesOfString:@"，" withString:@","];
+    t = [t stringByReplacingOccurrencesOfString:@"、" withString:@","];
+    NSString *pattern = @"^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)+$";
+    if ([t rangeOfString:pattern options:NSRegularExpressionSearch].location == NSNotFound) return nil;
+    NSMutableIndexSet *weeks = [NSMutableIndexSet indexSet];
+    for (NSString *part in [t componentsSeparatedByString:@","]) {
+        NSArray *ends = [part componentsSeparatedByString:@"-"];
+        NSInteger a = [ends[0] integerValue];
+        NSInteger b = [[ends lastObject] integerValue];
+        for (NSInteger w = MAX(1, MIN(a, b)); w <= MIN(300, MAX(a, b)); w++) [weeks addIndex:(NSUInteger)w];
+    }
+    if (weeks.count == 0) return nil;
+    NSMutableArray *out = [NSMutableArray array];
+    [weeks enumerateIndexesUsingBlock:^(NSUInteger idx, BOOL *stop) {
+        [out addObject:[NSString stringWithFormat:@"%lu", (unsigned long)idx]];
+    }];
+    return [out componentsJoinedByString:@","];
+}
+
+// 把周次列写入课程的 startWeek/endWeek/type/selectedWeeks。单个数字表示只上这一周，
+// 留空按 1-16。写法不合规时返回 NO，由调用方把整行计入无法识别。
++ (BOOL)slv1ApplyWeekToken:(NSString *)token toCourse:(SLCourse *)course {
+    NSString *t = [token stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (t.length == 0) t = @"1-16";
+
+    if ([t rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@",，、"]].location != NSNotFound) {
+        if (![t hasSuffix:@"定"]) return NO;
+        NSString *weeks = [self slv1ExpandWeekList:[t substringToIndex:t.length - 1]];
+        if (!weeks) return NO;
+        NSArray *numbers = [weeks componentsSeparatedByString:@","];
+        course.type = SLCourseWeekTypeSelected;
+        course.selectedWeeks = weeks;
+        course.startWeek = [numbers[0] integerValue];
+        course.endWeek = [[numbers lastObject] integerValue];
+        return YES;
+    }
+
     SLCourseWeekType type = SLCourseWeekTypeAll;
     NSString *numPart = t;
-    if ([t hasSuffix:@"\u5355"] || [t hasSuffix:@"\u5947"]) {
-        type = SLCourseWeekTypeOdd;
-        numPart = [t substringToIndex:(t.length - 1)];
-    } else if ([t hasSuffix:@"\u53cc"] || [t hasSuffix:@"\u5076"]) {
-        type = SLCourseWeekTypeEven;
-        numPart = [t substringToIndex:(t.length - 1)];
-    } else if ([t hasSuffix:@"\u5b9a"] || [t hasSuffix:@"\u6563"]) {
-        type = SLCourseWeekTypeSelected;
-        numPart = [t substringToIndex:(t.length - 1)];
+    NSDictionary *suffixes = @{
+        @"单": @(SLCourseWeekTypeOdd), @"單": @(SLCourseWeekTypeOdd), @"奇": @(SLCourseWeekTypeOdd),
+        @"o": @(SLCourseWeekTypeOdd), @"odd": @(SLCourseWeekTypeOdd),
+        @"双": @(SLCourseWeekTypeEven), @"雙": @(SLCourseWeekTypeEven), @"偶": @(SLCourseWeekTypeEven),
+        @"e": @(SLCourseWeekTypeEven), @"even": @(SLCourseWeekTypeEven),
+        @"定": @(SLCourseWeekTypeSelected), @"散": @(SLCourseWeekTypeSelected)
+    };
+    for (NSString *suffix in suffixes) {
+        if ([t hasSuffix:suffix]) {
+            type = (SLCourseWeekType)[suffixes[suffix] integerValue];
+            numPart = [t substringToIndex:t.length - suffix.length];
+            break;
+        }
     }
 
-    BOOL hasRange = [numPart rangeOfString:@"-"].location != NSNotFound;
-    NSArray *parts = [numPart componentsSeparatedByString:@"-"];
-    NSInteger start = parts.count > 0 ? [parts[0] integerValue] : 1;
-    NSInteger end = parts.count > 1 ? [parts[1] integerValue] : start;
-    if (start <= 0) start = 1;
-    if (end <= 0) end = start;
-    if (end < start) end = start;
-
-    if (type == SLCourseWeekTypeAll && !hasRange) {
-        type = SLCourseWeekTypeSelected; // bare single number => only this week
-    }
-
-    if (outStart) *outStart = start;
-    if (outEnd) *outEnd = end;
-    if (outType) *outType = type;
+    if ([numPart rangeOfString:@"^[0-9]+(\\s*[-~至]\\s*[0-9]+)?$" options:NSRegularExpressionSearch].location == NSNotFound) return NO;
+    NSArray *parts = [numPart componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"-~至"]];
+    NSInteger a = [parts[0] integerValue], b = [[parts lastObject] integerValue];
+    NSInteger start = MAX(1, MIN(a, b)), end = MIN(300, MAX(a, b));
+    if (start > end) return NO;
+    if (type == SLCourseWeekTypeAll && parts.count == 1) type = SLCourseWeekTypeSelected;
+    course.startWeek = start;
+    course.endWeek = end;
+    course.type = type;
+    return YES;
 }
 
 // Mirrors Android's SleepyNativeFormat.colorFromToken: empty => auto-color
@@ -691,14 +849,20 @@ static void slCrc32InitTable(void) {
 }
 
 // Mirrors Android SleepyNativeFormat.weekSpecToToken.
-+ (NSString *)slv1WeekTokenForStart:(NSInteger)startWeek end:(NSInteger)endWeek type:(SLCourseWeekType)type {
-    NSString *range = [NSString stringWithFormat:@"%ld-%ld", (long)startWeek, (long)endWeek];
-    switch (type) {
-        case SLCourseWeekTypeOdd:      return [range stringByAppendingString:@"单"];
-        case SLCourseWeekTypeEven:     return [range stringByAppendingString:@"双"];
-        case SLCourseWeekTypeSelected: return [range stringByAppendingString:@"定"];
++ (NSString *)slv1WeekTokenForCourse:(SLCourse *)c {
+    NSString *range = [NSString stringWithFormat:@"%ld-%ld", (long)MAX(1, c.startWeek), (long)MAX(1, c.endWeek)];
+    switch (c.type) {
+        case SLCourseWeekTypeOdd:  return [range stringByAppendingString:@"单"];
+        case SLCourseWeekTypeEven: return [range stringByAppendingString:@"双"];
+        case SLCourseWeekTypeSelected: {
+            NSArray *weeks = [c selectedWeekNumbers];
+            if (weeks.count == 0) return [range stringByAppendingString:@"定"];
+            // 连续的列表也保留逗号，否则再导入时会变成没有列表的区间
+            NSString *list = [c weekRanges].count > 1 ? [c weekRangeText] : [weeks componentsJoinedByString:@","];
+            return [list stringByAppendingString:@"定"];
+        }
         case SLCourseWeekTypeAll:
-        default:                       return [NSString stringWithFormat:@"%ld-%ld", (long)startWeek, (long)endWeek];
+        default: return range;
     }
 }
 
@@ -934,7 +1098,7 @@ static void slCrc32InitTable(void) {
             (long)MAX(1, MIN(7, c.day)),
             (long)MAX(1, c.startNode),
             (long)(MAX(1, c.startNode) + MAX(1, c.step) - 1),
-            [SLScheduleParser slv1WeekTokenForStart:MAX(1, c.startWeek) end:MAX(1, c.endWeek) type:c.type],
+            [SLScheduleParser slv1WeekTokenForCourse:c],
             [SLScheduleParser slv1Escape:c.teacher ?: @""],
             [SLScheduleParser slv1Escape:c.room ?: @""],
             [SLScheduleParser slv1ColorToToken:c.color ?: @""],
@@ -942,9 +1106,10 @@ static void slCrc32InitTable(void) {
             timeField,
             [SLScheduleParser slv1Escape:token]];
         NSString *alias = [c.alias stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] ?: @"";
-        if (alias.length > 0) {
+        if (alias.length > 0 || c.fixedDate.length > 0) {
             [row appendFormat:@"|%@", [SLScheduleParser slv1Escape:alias]];
         }
+        if (c.fixedDate.length > 0) [row appendFormat:@"|%@", c.fixedDate];
         [lines addObject:row];
     }
     NSString *body = [lines componentsJoinedByString:@"\n"];
@@ -1011,7 +1176,7 @@ static void slCrc32InitTable(void) {
 + (NSString *)exportWakeUpJson:(SLTimeTable *)table courses:(NSArray *)courses {
     NSMutableArray *arr = [NSMutableArray arrayWithCapacity:courses.count];
     for (SLCourse *c in courses) {
-        [arr addObject:@{
+        NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary:@{
             @"courseName": c.courseName ?: @"",
             @"name": c.courseName ?: @"",
             @"teacher": c.teacher ?: @"",
@@ -1030,6 +1195,9 @@ static void slCrc32InitTable(void) {
             @"endTime": c.endTime ?: @"",
             @"alias": c.alias ?: @""
         }];
+        if (c.selectedWeeks.length > 0) d[@"selectedWeeks"] = c.selectedWeeks;
+        if (c.fixedDate.length > 0) d[@"fixedDate"] = c.fixedDate;
+        [arr addObject:d];
     }
     NSDictionary *root = @{
         @"name": table.name ?: @"Sleepy",
@@ -1063,6 +1231,8 @@ static void slCrc32InitTable(void) {
         d[@"startWeek"] = @(c.startWeek);
         d[@"endWeek"] = @(c.endWeek);
         d[@"type"] = @(c.type);
+        if (c.selectedWeeks.length > 0) d[@"selectedWeeks"] = c.selectedWeeks;
+        if (c.fixedDate.length > 0) d[@"fixedDate"] = c.fixedDate;
         d[@"color"] = c.color ?: @"#FF6750A4";
         if (c.ownTime && c.startTime.length > 0 && c.endTime.length > 0) {
             d[@"startTime"] = c.startTime;
@@ -1106,9 +1276,10 @@ static void slCrc32InitTable(void) {
         NSString *sCompact = [startClock stringByReplacingOccurrencesOfString:@":" withString:@""];
         NSString *eCompact = [endClock stringByReplacingOccurrencesOfString:@":" withString:@""];
 
-        for (NSInteger w = c.startWeek; w <= c.endWeek; w++) {
+        NSDate *fixed = [SLDateUtils parseDate:c.fixedDate];
+        for (NSInteger w = c.startWeek; w <= (fixed ? c.startWeek : c.endWeek); w++) {
             if (![c matchesWeek:w]) continue;
-            NSDate *d = [SLDateUtils dateForWeek:w dayOfWeek:c.day startDate:table.startDate];
+            NSDate *d = fixed ?: [SLDateUtils dateForWeek:w dayOfWeek:c.day startDate:table.startDate];
             if (!d) continue;
             NSString *ymd = [[SLDateUtils formatDate:d] stringByReplacingOccurrencesOfString:@"-" withString:@""];
             [ics appendFormat:
@@ -1131,10 +1302,14 @@ static void slCrc32InitTable(void) {
 + (NSString *)exportCSV:(SLTimeTable *)table courses:(NSArray *)courses {
     NSMutableString *csv = [NSMutableString stringWithString:SLL(@"课程名,教师,教室,星期,开始节次,持续节数,起始周,结束周,单双周,备注\n")];
     for (SLCourse *c in courses) {
-        [csv appendFormat:@"\"%@\",\"%@\",\"%@\",%ld,%ld,%ld,%ld,%ld,%ld,\"%@\"\n",
-         c.courseName, c.teacher ?: @"", c.room ?: @"",
-         (long)c.day, (long)c.startNode, (long)c.step,
-         (long)c.startWeek, (long)c.endWeek, (long)c.type, c.note ?: @""];
+        // CSV 没有周次列表列，不连续的周次每段写一行
+        SLCourseWeekType type = [c selectedWeekNumbers].count > 0 ? SLCourseWeekTypeAll : c.type;
+        for (NSArray *r in [c weekRanges]) {
+            [csv appendFormat:@"\"%@\",\"%@\",\"%@\",%ld,%ld,%ld,%@,%@,%ld,\"%@\"\n",
+             c.courseName, c.teacher ?: @"", c.room ?: @"",
+             (long)c.day, (long)c.startNode, (long)c.step,
+             r[0], r[1], (long)type, c.note ?: @""];
+        }
     }
     return csv;
 }

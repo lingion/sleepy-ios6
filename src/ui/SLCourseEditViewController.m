@@ -20,6 +20,8 @@
 @property (nonatomic, assign) NSInteger startWeek;
 @property (nonatomic, assign) NSInteger endWeek;
 @property (nonatomic, assign) NSInteger weekType;      // 0 每周 1 单周 2 双周 3 按周次
+@property (nonatomic, copy) NSString *selectedWeeks;   // 如 3,5,7；改动起止周后清空
+@property (nonatomic, copy) NSString *fixedDate;       // 单次日期；改动起止周后清空
 @property (nonatomic, copy) NSString *teacher;
 @property (nonatomic, copy) NSString *room;
 @property (nonatomic, copy) NSString *note;
@@ -48,6 +50,8 @@
 }
 - (void)dealloc {
     [_days release];
+    [_selectedWeeks release];
+    [_fixedDate release];
     [_teacher release];
     [_room release];
     [_note release];
@@ -132,6 +136,8 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
         b.startWeek = MAX(1, self.course.startWeek);
         b.endWeek = MAX(b.startWeek, self.course.endWeek);
         b.weekType = self.course.type;
+        b.selectedWeeks = self.course.selectedWeeks;
+        b.fixedDate = self.course.fixedDate;
         b.teacher = self.course.teacher ?: @"";
         b.room = self.course.room ?: @"";
         b.note = self.course.note ?: @"";
@@ -144,9 +150,9 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
     // 与安卓 groupSlotsForEdit 一致：按星期/节次/周次/周类型/老师/地点/时间分组
     NSMutableArray *groups = [NSMutableArray array];
     for (SLCourse *c in existing) {
-        NSString *key = [NSString stringWithFormat:@"%ld|%ld|%ld|%ld|%ld|%ld|%d|%@|%@|%@|%@",
+        NSString *key = [NSString stringWithFormat:@"%@|%ld|%ld|%ld|%ld|%ld|%ld|%@|%d|%@|%@|%@|%@", c.fixedDate ?: @"",
                          (long)c.day, (long)c.startNode, (long)c.step, (long)c.startWeek, (long)c.endWeek,
-                         (long)c.type, c.ownTime ? 1 : 0, c.startTime ?: @"", c.endTime ?: @"",
+                         (long)c.type, c.selectedWeeks ?: @"", c.ownTime ? 1 : 0, c.startTime ?: @"", c.endTime ?: @"",
                          c.teacher ?: @"", c.room ?: @""];
         SLCourseDraftBlock *found = nil;
         for (NSDictionary *g in groups) {
@@ -159,6 +165,8 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
             found.startWeek = MAX(1, c.startWeek);
             found.endWeek = MAX(found.startWeek, c.endWeek);
             found.weekType = c.type;
+            found.selectedWeeks = c.selectedWeeks;
+            found.fixedDate = c.fixedDate;
             found.teacher = c.teacher ?: @"";
             found.room = c.room ?: @"";
             found.note = c.note ?: @"";
@@ -611,6 +619,13 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
     NSString *rangeText = (block.startWeek == block.endWeek)
         ? [NSString stringWithFormat:SLL(@"第 %ld 周"), (long)block.startWeek]
         : [NSString stringWithFormat:SLL(@"第 %ld–%ld 周"), (long)block.startWeek, (long)block.endWeek];
+    if (block.weekType == SLCourseWeekTypeSelected && block.selectedWeeks.length > 0) {
+        SLCourse *probe = [[[SLCourse alloc] init] autorelease];
+        probe.type = SLCourseWeekTypeSelected;
+        probe.selectedWeeks = block.selectedWeeks;
+        rangeText = [NSString stringWithFormat:SLL(@"第 %@ 周"), [probe weekRangeText]];
+    }
+    if (block.fixedDate.length > 0) rangeText = block.fixedDate;
     summary.text = [NSString stringWithFormat:@"%@ · %@ · %@",
                     dayNames.count ? [dayNames componentsJoinedByString:@" "] : SLL(@"未选星期"),
                     rangeText, typeNames[MIN(3, MAX(0, block.weekType))]];
@@ -681,8 +696,14 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
     switch (kind) {
         case 1: b.startNode = MAX(1, txt.integerValue); break;
         case 2: b.step = MAX(1, txt.integerValue); break;
-        case 3: b.startWeek = MAX(1, txt.integerValue); break;
-        case 4: b.endWeek = MAX(1, txt.integerValue); break;
+        case 3:
+        case 4: {
+            // 结束编辑时也会走到这里，数值没变就保留周次列表
+            NSInteger week = MAX(1, txt.integerValue);
+            if (week != (kind == 3 ? b.startWeek : b.endWeek)) { b.selectedWeeks = @""; b.fixedDate = nil; }
+            if (kind == 3) b.startWeek = week; else b.endWeek = week;
+            break;
+        }
         case 5: b.teacher = txt; break;
         case 6: b.room = txt; break;
         case 7: b.note = txt; break;
@@ -770,7 +791,7 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
     if (e < s) { NSInteger t = s; s = e; e = t; }
     self.rangeStartField.text = [@(s) stringValue];
     self.rangeEndField.text = [@(e) stringValue];
-    for (SLCourseDraftBlock *b in self.blocks) { b.startWeek = s; b.endWeek = e; }
+    for (SLCourseDraftBlock *b in self.blocks) { b.startWeek = s; b.endWeek = e; b.selectedWeeks = @""; b.fixedDate = nil; }
     [self reloadForm];
 }
 
@@ -837,7 +858,10 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
             c.isIrregularTime = b.ownTime;
             c.startTime = b.ownTime ? (b.startTime ?: @"") : @"";
             c.endTime = b.ownTime ? (b.endTime ?: @"") : @"";
-            c.selectedWeeks = @"";
+            c.selectedWeeks = b.weekType == SLCourseWeekTypeSelected ? (b.selectedWeeks ?: @"") : @"";
+            // 改了星期时，日期移到同一周的对应那天
+            NSDate *fixed = [SLDateUtils parseDate:b.fixedDate];
+            if (fixed) c.fixedDate = [SLDateUtils formatDate:[SLDateUtils dateForWeek:1 dayOfWeek:c.day startDate:[SLDateUtils normalizeStartDate:b.fixedDate]]];
             [rows addObject:c];
         }
     }
@@ -845,9 +869,9 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
 }
 
 - (NSString *)rowKey:(SLCourse *)c {
-    return [NSString stringWithFormat:@"%ld|%ld|%ld|%ld|%ld|%ld|%d|%@|%@|%@|%@",
+    return [NSString stringWithFormat:@"%@|%ld|%ld|%ld|%ld|%ld|%ld|%@|%d|%@|%@|%@|%@", c.fixedDate ?: @"",
             (long)c.day, (long)c.startNode, (long)c.step, (long)c.startWeek, (long)c.endWeek,
-            (long)c.type, c.ownTime ? 1 : 0, c.startTime ?: @"", c.endTime ?: @"", c.teacher ?: @"", c.room ?: @""];
+            (long)c.type, c.selectedWeeks ?: @"", c.ownTime ? 1 : 0, c.startTime ?: @"", c.endTime ?: @"", c.teacher ?: @"", c.room ?: @""];
 }
 
 - (BOOL)weeksOverlap:(SLCourse *)a other:(SLCourse *)b {
@@ -1123,7 +1147,9 @@ static NSInteger SLBlockTag(NSInteger index, NSInteger kind) {
             cell.detailTextLabel.text = self.course.room.length > 0 ? self.course.room : @"—";
         } else {
             cell.textLabel.text = SLL(@"周次");
-            cell.detailTextLabel.text = [NSString stringWithFormat:SLL(@"%@ 第 %ld-%ld 周"), [SLTimeTableUtils periodHeaderTextForNode:self.course.startNode style:@"arabic"], (long)self.course.startWeek, (long)self.course.endWeek];
+            if (self.course.fixedDate.length > 0) {
+                cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ %@", [SLTimeTableUtils periodHeaderTextForNode:self.course.startNode style:@"arabic"], self.course.fixedDate];
+            } else cell.detailTextLabel.text = [NSString stringWithFormat:SLL(@"%@ 第 %@ 周"), [SLTimeTableUtils periodHeaderTextForNode:self.course.startNode style:@"arabic"], [self.course weekRangeText]];
         }
     } else if (indexPath.section == 1) {
         cell.selectionStyle = UITableViewCellSelectionStyleNone;

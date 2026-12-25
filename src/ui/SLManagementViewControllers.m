@@ -2026,9 +2026,12 @@ static CGFloat SLMgmtSlotRows(UIView *parent, CGFloat x, CGFloat y, CGFloat widt
                 SLMgmtGlyph(@"class", pal.textSecondary)] autorelease];
             cls.frame = CGRectMake(16, cy + 2.0, 12, 12);
             [card addSubview:cls];
-            NSString *text = [NSString stringWithFormat:SLL(@"%@ · %@ (%ld-%ld周)"),
+            NSString *text = [NSString stringWithFormat:SLL(@"%@ · %@ (%@周)"),
                               SLMgmtDayShort(c.day), [self sl_nodeTextForCourse:c],
-                              (long)c.startWeek, (long)c.endWeek];
+                              [c weekRangeText]];
+            if (c.fixedDate.length > 0) {
+                text = [NSString stringWithFormat:@"%@ · %@ (%@)", SLMgmtDayShort(c.day), [self sl_nodeTextForCourse:c], c.fixedDate];
+            }
             SLMgmtLabel(card, CGRectMake(32, cy, cw - 48.0, 16), text,
                         [UIFont systemFontOfSize:12.0], pal.textSecondary);
             cy += 16.0;
